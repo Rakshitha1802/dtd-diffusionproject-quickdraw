@@ -11,18 +11,21 @@
 <head>
 <meta charset="utf-8">
 <style>
+  * { box-sizing: border-box; }
   body { margin: 0; font-family: "Source Sans Pro", system-ui, sans-serif; background: transparent; }
-  .wrap { display: inline-flex; flex-direction: column; gap: 8px; }
+  /* The canvas shrinks to fit narrow columns (and zoom levels) instead of being cut off. */
+  .wrap { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 280px; }
   canvas {
-    background: #fff; border: 2px solid #d0d3da; border-radius: 10px;
+    width: 100%; height: auto; aspect-ratio: 1 / 1;
+    background: #fff; border: 2px solid #d0d3da; border-radius: 12px;
     cursor: crosshair; touch-action: none; display: block;
   }
   .buttons { display: flex; gap: 8px; }
   button {
     flex: 1; padding: 6px 10px; font-size: 14px; border-radius: 8px; cursor: pointer;
-    border: 1px solid #d0d3da; background: #f6f7f9; color: #31333f;
+    border: 1px solid #d0d3da; background: #f6f7f9; color: #31333f; font-family: inherit;
   }
-  button:hover { border-color: #ff4b4b; color: #ff4b4b; }
+  button:hover { border-color: #5b5bd6; color: #5b5bd6; }
 </style>
 </head>
 <body>
@@ -105,12 +108,18 @@
     const args = e.data.args || {};
     size = args.size || size;
     pen = args.pen || pen;
-    canvas.width = canvas.height = size;
-    canvas.style.width = canvas.style.height = size + "px";
+    canvas.width = canvas.height = size;          // drawing resolution; display size is CSS
+    document.querySelector(".wrap").style.maxWidth = size + "px";
     initialised = true;
     redraw();
-    send("streamlit:setFrameHeight", { height: document.body.scrollHeight + 4 });
+    fitFrame();
   });
+
+  // Keep the iframe exactly as tall as the canvas + buttons, whatever the column width.
+  function fitFrame() {
+    send("streamlit:setFrameHeight", { height: document.querySelector(".wrap").offsetHeight + 4 });
+  }
+  new ResizeObserver(fitFrame).observe(document.querySelector(".wrap"));
 
   send("streamlit:componentReady", { apiVersion: 1 });
 </script>

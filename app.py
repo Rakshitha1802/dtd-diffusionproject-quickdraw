@@ -143,16 +143,26 @@ def decode_data_url(url):
 
 
 # ----------------------------------------------------------------------------- display helpers
-def show(container, x, caption, size=180):
-    container.image(to_display(x.clamp(0, 1), size=size), caption=caption)
+def show(container, x, caption, size=196, width="stretch"):
+    """Pixel-art image; by default it stretches to its column so it scales with the screen."""
+    container.image(to_display(x.clamp(0, 1), size=size), caption=caption, width=width)
 
 
-def verdict(probs, categories, i=0):
+ICONS = {"star": "⭐", "moon": "🌙"}
+
+
+def badge(probs, categories, i=0, expected=None):
+    """Coloured label with the classifier's verdict: green if it matches `expected`."""
     if probs is None:
         return ""
     p = probs[i]
     k = int(p.argmax())
-    return f"Looks like a **{categories[k]}** ({p[k]:.0%})"
+    name = categories[k]
+    if expected is None:
+        colour = "blue"
+    else:
+        colour = "green" if name == expected else "orange"
+    return f":{colour}-badge[{ICONS.get(name, '')} {name.capitalize()} · {p[k]:.0%}]"
 
 
 def frames_strip(frames, size=112, gap=6):
@@ -174,7 +184,7 @@ def frames_gif(frames, size=196):
 
 
 def render_about():
-    st.header("How it works")
+    st.header("How it works", anchor=False)
     st.markdown("""
 1. **Shrink.** A 28×28 doodle is reduced to **8×8**, losing most of its detail. Each 8×8
    image is brightened so its strongest pixel is 1, so faint strokes survive.
@@ -195,7 +205,7 @@ Improve Model* approach:
 | Conditional diffusion (U-Net) | Generates the image from noise, guided by the 8×8 input |
 """)
 
-    st.header("Results")
+    st.header("Results", anchor=False)
     st.markdown("300 held-out test drawings (146 stars, 154 moons), noise level 0.1, "
                 "guidance 1, 50 sampling steps.")
     st.markdown("""
@@ -220,7 +230,7 @@ recognise 0–1% of stars. **Diffusion draws the right shape 77% of the time** (
 71% of moons), at the cost of higher pixel error.
 """)
 
-    st.subheader("Effect of guidance strength")
+    st.subheader("Effect of guidance strength", anchor=False)
     st.markdown("""
 | Guidance | MSE ↓ | SSIM ↑ | Shape accuracy ↑ |
 |---|---|---|---|
@@ -238,7 +248,7 @@ You can try this yourself with the *Guidance strength* slider.
 0.70 (noise 0.2).
 """)
 
-    st.header("Limitations")
+    st.header("Limitations", anchor=False)
     st.markdown("""
 - The model only knows **stars and moons**. Anything else is redrawn as whichever it resembles.
 - It makes a **plausible** doodle, not the original: the same input can give different results.
@@ -250,18 +260,36 @@ You can try this yourself with the *Guidance strength* slider.
 
 
 # ----------------------------------------------------------------------------- page
-st.title("⭐🌙 Quick, Draw! Diffusion")
+st.markdown("""
+<style>
+  .block-container { padding-top: 2.5rem; max-width: 1200px; }
+  h1 { font-size: 2.1rem !important; }
+  [data-testid="stImageCaption"] { text-align: center; }
+  /* Badges and metrics sit centred under their image. */
+  [class*="st-key-grid"] [data-testid="stColumn"] [data-testid="stMarkdownContainer"] p { text-align: center; }
+  /* Centre the fixed-size images of the first result in their columns. */
+  .st-key-grid-pipeline [data-testid="stImage"] { margin: 0 auto; }
+  /* On phones Streamlit stacks every column; keep result images two per row instead. */
+  @media (max-width: 640px) {
+    [class*="st-key-grid"] [data-testid="stHorizontalBlock"] {
+      flex-direction: row !important; flex-wrap: wrap !important; gap: 0.5rem !important; }
+    [class*="st-key-grid"] [data-testid="stColumn"] {
+      flex: 0 1 calc(50% - 0.25rem) !important; min-width: 0 !important; width: auto !important; }
+  }
+</style>
+""", unsafe_allow_html=True)
+
+st.title("⭐🌙 Quick, Draw! Diffusion", anchor=False)
 st.markdown(
-    "Draw a **star** or a **moon**. The app shrinks your doodle to a tiny, noisy "
-    "**8×8** image, then a **diffusion model** tries to redraw it as a sharp **28×28** "
-    "doodle, starting from pure random noise and using the 8×8 image as its only clue.")
+    "Draw a **star** or a **moon**. We shrink it to a tiny, noisy **8×8** image, and a "
+    "**diffusion model** redraws it as a sharp **28×28** doodle, starting from pure noise.")
 
 if not os.path.exists(MODEL_PATH):
     st.error("model.pt not found. Train it first with: `python train.py`")
     st.stop()
 
 with st.sidebar:
-    st.header("Settings")
+    st.header("Settings", anchor=False)
     noise = st.slider("Noise added to the 8×8 input", 0.0, 0.3, 0.1, 0.05,
                       help="The brief's formula z = √a·x + √(1−a)·ε with a = 1 − noise. "
                            "The model was trained with noise up to 0.3.")
@@ -286,32 +314,34 @@ with tab_about:
     render_about()
 
 with tab_try:
-    left, right = st.columns([1, 2], gap="large")
+    left, right = st.columns([1, 1.25], gap="large")
 
     with left:
-        source = st.radio("Input", ["Draw", "Upload", "Example"], horizontal=True,
-                          label_visibility="collapsed")
-        image = None
-        if source == "Draw":
-            st.caption("Draw with your mouse, finger or stylus. Results update after each stroke.")
-            data_url = draw_canvas(size=CANVAS_SIZE, pen=16, key="canvas", default=None)
-            if data_url:
-                image = decode_data_url(data_url)
-        elif source == "Upload":
-            upload = st.file_uploader("Upload a doodle (dark lines on a light background, "
-                                      "or the other way round)",
-                                      type=["png", "jpg", "jpeg", "webp"])
-            if upload:
-                image = Image.open(upload)
-                st.image(image, caption="Your upload", width=CANVAS_SIZE)
-        else:
-            name = st.selectbox("Example", list(EXAMPLES))
-            image = EXAMPLES[name]()
-            st.image(image, width=CANVAS_SIZE)
+        with st.container(border=True):
+            source = st.segmented_control("Input", ["✏️ Draw", "📁 Upload", "⭐ Example"],
+                                          default="✏️ Draw", label_visibility="collapsed")
+            image = None
+            if source == "📁 Upload":
+                upload = st.file_uploader("Upload a doodle (dark lines on a light background, "
+                                          "or the other way round)",
+                                          type=["png", "jpg", "jpeg", "webp"])
+                if upload:
+                    image = Image.open(upload)
+                    st.image(image, width=CANVAS_SIZE)
+            elif source == "⭐ Example":
+                name = st.selectbox("Example", list(EXAMPLES), label_visibility="collapsed")
+                image = EXAMPLES[name]()
+                st.image(image, width=CANVAS_SIZE)
+            else:
+                st.caption("Draw with your mouse, finger or stylus.")
+                data_url = draw_canvas(size=CANVAS_SIZE, pen=16, key="canvas", default=None)
+                if data_url:
+                    image = decode_data_url(data_url)
 
     with right:
         if image is None:
-            st.info("👈 Draw a star or a moon, upload a picture, or choose an example.")
+            st.info("Draw a star or a moon, upload a picture, or choose an example. "
+                    "The results appear here.")
             st.stop()
 
         x, blank = preprocess_image(image)
@@ -322,45 +352,52 @@ with tab_try:
         with st.spinner("Removing noise, step by step..."):
             r = run_pipeline(x.numpy().tobytes(), noise, steps, guidance, seed, n_samples)
         cats = r["categories"]
+        has_clf = r["probs_outputs"] is not None
+        expected = cats[int(r["probs_input"][0].argmax())] if has_clf else None
+        n_out = len(r["outputs"])
 
-        st.subheader("1 · From your doodle to the model's output")
-        c = st.columns(4)
-        show(c[0], r["x"], "Your doodle (28×28)")
-        show(c[1], r["shrunk"], "Shrunk to 8×8")
-        show(c[2], r["hint"], f"+ noise {noise:g}: the model's only input")
-        show(c[3], r["outputs"]["Diffusion"], "Diffusion output (28×28)")
-        if r["probs_outputs"] is not None:
-            c[0].markdown(verdict(r["probs_input"], cats))
-            c[3].markdown(verdict(r["probs_outputs"], cats, len(r["outputs"]) - 1))
+        with st.container(border=True, key="grid-pipeline"):
+            st.subheader("1 · From your doodle to the output", anchor=False)
+            a, b = st.columns(2)
+            show(a, r["x"], "Your doodle", width=190)
+            show(b, r["shrunk"], "Shrunk to 8×8", width=190)
+            a, b = st.columns(2)
+            show(a, r["hint"], f"+ noise {noise:g} (all the model sees)", width=190)
+            show(b, r["outputs"]["Diffusion"], "Diffusion output", width=190)
+            if has_clf:
+                st.markdown(f"Classifier: your doodle {badge(r['probs_input'], cats)} "
+                            f"→ output {badge(r['probs_outputs'], cats, n_out - 1, expected)}")
 
-        st.subheader("2 · Watch the noise turn into a doodle")
-        g1, g2 = st.columns([1, 3])
-        g1.image(frames_gif(r["frames"]), caption="Denoising (animated)")
+    with st.container(border=True, key="grid-denoise"):
+        st.subheader("2 · Watch the noise turn into a doodle", anchor=False)
+        g1, g2 = st.columns([1, 3], vertical_alignment="center")
+        g1.image(frames_gif(r["frames"]), caption="Animated", width="stretch")
         g2.image(frames_strip(r["frames"]), width="stretch",
                  caption="Pure noise  →  →  →  final doodle")
         g2.caption("The model starts from random noise and removes a little at each step, "
                    "guided by the noisy 8×8 input.")
 
-        st.subheader("3 · Compare with the baselines")
-        c = st.columns(len(r["outputs"]) + 1)
+    with st.container(border=True, key="grid-baselines"):
+        st.subheader("3 · Compare with the baselines", anchor=False)
+        c = st.columns(n_out + 1)
         show(c[0], r["x"], "Your doodle (target)")
         for i, (name, img) in enumerate(r["outputs"].items()):
             col = c[i + 1]
             show(col, img, name)
-            col.markdown(f"MSE **{r['mse'][i]:.3f}** · SSIM **{r['ssim'][i]:.2f}**")
-            if r["probs_outputs"] is not None:
-                col.markdown(verdict(r["probs_outputs"], cats, i))
-        st.caption("MSE and SSIM compare outputs with your doodle pixel by pixel, so blurry "
-                   "outputs often score better. The shape classifier checks whether each "
-                   "output actually looks like a star or a moon. Diffusion usually wins there.")
+            col.markdown(f"<div style='text-align:center;font-size:0.85rem'>MSE <b>{r['mse'][i]:.3f}</b>"
+                         f"<br>SSIM <b>{r['ssim'][i]:.2f}</b></div>", unsafe_allow_html=True)
+            if has_clf:
+                col.markdown(badge(r["probs_outputs"], cats, i, expected))
+        st.caption("MSE and SSIM compare each output with your doodle pixel by pixel, so blurry "
+                   "outputs often score better. The classifier badge shows whether the output "
+                   "actually looks like the right shape: green = matches your doodle.")
 
-        st.subheader("4 · Same input, different results")
+    with st.container(border=True, key="grid-samples"):
+        st.subheader("4 · Same input, different results", anchor=False)
         c = st.columns(n_samples)
         for i, col in enumerate(c):
-            show(col, r["samples"][i:i + 1], f"Sample {i + 1}", size=140)
+            show(col, r["samples"][i:i + 1], f"Sample {i + 1}")
             if r["probs_samples"] is not None:
-                col.caption(verdict(r["probs_samples"], cats, i).replace("**", ""))
+                col.markdown(badge(r["probs_samples"], cats, i, expected))
         st.caption("Diffusion generates a *plausible* doodle that fits the clue rather than "
-                   "copying the original, so each run of random noise gives a different "
-                   "answer. An 8×8 image simply doesn't contain enough detail to know the "
-                   "exact original.")
+                   "copying the original, so each run of random noise gives a different answer.")

@@ -20,7 +20,7 @@ def run_app(**changes):
     at = AppTest.from_file(APP, default_timeout=120)
     at.run()
     if "source" in changes:
-        at.radio[0].set_value(changes["source"]).run()
+        at.segmented_control[0].set_value(changes["source"]).run()
     if "example" in changes:
         at.selectbox[0].set_value(changes["example"]).run()
     return at
@@ -38,7 +38,7 @@ def test_app_starts_with_no_drawing():
 @needs_model
 @pytest.mark.parametrize("example", ["Star (outline)", "Star (one stroke)", "Moon"])
 def test_app_runs_on_examples(example):
-    at = run_app(source="Example", example=example)
+    at = run_app(source="⭐ Example", example=example)
     assert not at.exception
     subheaders = [s.value for s in at.subheader]
     assert any("Compare with the baselines" in s for s in subheaders)
@@ -47,7 +47,7 @@ def test_app_runs_on_examples(example):
 
 @needs_model
 def test_app_settings_change_without_errors():
-    at = run_app(source="Example", example="Moon")
+    at = run_app(source="⭐ Example", example="Moon")
     at.sidebar.slider[0].set_value(0.3)   # noise
     at.sidebar.slider[2].set_value(2.0)   # guidance
     at.run()
